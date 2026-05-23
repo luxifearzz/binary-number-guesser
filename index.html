@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Binary Search Guesser</title>
+    <style>
+        :root {
+            --primary: #007bff;
+            --danger: #dc3545;
+            --success: #28a745;
+            --warning: #ffc107;
+            --secondary: #6c757d;
+            --bg-color: #f0f4f8;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            text-align: center;
+            background-color: var(--bg-color);
+            margin: 0;
+            padding: 40px 20px;
+            color: #333;
+        }
+
+        .container {
+            max-width: 450px;
+            margin: 0 auto;
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 10px 15px rgba(0, 0, 0, 0.1);
+        }
+
+        h1 { margin-top: 0; color: #2c3e50; }
+
+        .range-display {
+            font-size: 14px;
+            color: var(--secondary);
+            margin-bottom: 20px;
+            background: #f8f9fa;
+            padding: 8px;
+            border-radius: 6px;
+        }
+
+        .guess-box { margin: 30px 0; }
+        .guess-label { font-size: 16px; color: #666; }
+        .guess-number {
+            font-size: 64px;
+            font-weight: bold;
+            color: var(--primary);
+            margin: 10px 0;
+            line-height: 1;
+        }
+
+        .button-group {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        button {
+            padding: 12px 20px;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            color: white;
+        }
+
+        button:active { transform: scale(0.95); }
+        button:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+        .btn-lower { background-color: var(--danger); }
+        .btn-lower:hover:not(:disabled) { background-color: #c82333; }
+
+        .btn-correct { background-color: var(--success); }
+        .btn-correct:hover:not(:disabled) { background-color: #218838; }
+
+        .btn-higher { background-color: var(--primary); }
+        .btn-higher:hover:not(:disabled) { background-color: #0069d9; }
+
+        .btn-undo { background-color: var(--warning); color: #000; }
+        .btn-undo:hover:not(:disabled) { background-color: #e0a800; }
+
+        .btn-reset { background-color: var(--secondary); }
+        .btn-reset:hover { background-color: #5a6268; }
+
+        .status-message {
+            margin-top: 20px;
+            font-size: 18px;
+            font-weight: bold;
+            min-height: 27px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>เกมทายใจตัวเลข</h1>
+        
+        <div class="range-display" id="rangeDisplay">
+            ช่วงที่เป็นไปได้: 0 ↔ 10000
+        </div>
+
+        <div class="guess-box">
+            <div class="guess-label">ตัวเลขที่คุณคิดไว้คือ...</div>
+            <div class="guess-number" id="guessDisplay">5000</div>
+        </div>
+
+        <!-- ปุ่มควบคุมหลัก -->
+        <div class="button-group">
+            <button class="btn-lower" id="btnLower" onclick="actionLower()">น้อยกว่า (↓)</button>
+            <button class="btn-correct" id="btnCorrect" onclick="actionCorrect()">ใช่เลย! (=)</button>
+            <button class="btn-higher" id="btnHigher" onclick="actionHigher()">มากกว่า (↑)</button>
+        </div>
+
+        <!-- ปุ่มควบคุมระบบ -->
+        <div class="button-group">
+            <button class="btn-undo" id="btnUndo" onclick="actionUndo()">↩ ย้อนกลับ (Undo)</button>
+            <button class="btn-reset" onclick="initGame()">↻ เริ่มใหม่</button>
+        </div>
+
+        <div class="status-message" id="statusMessage"></div>
+    </div>
+
+    <script>
+        // ตัวแปร State หลัก
+        let l = 0;
+        let r = 10000;
+        let history = []; // ใช้เก็บประวัติ [ {l, r, message}, ... ]
+        let isGameEnded = false;
+
+        // คำนวณหาค่ากลาง (m)
+        function getM() {
+            return Math.floor((l + r) / 2);
+        }
+
+        // เริ่มเกมใหม่
+        function initGame() {
+            l = 0;
+            r = 10000;
+            history = [];
+            isGameEnded = false;
+            
+            document.getElementById('statusMessage').innerText = "";
+            enableActionButtons(true);
+            updateUI();
+        }
+
+        // อัพเดตหน้าจอ
+        function updateUI() {
+            const m = getM();
+            document.getElementById('guessDisplay').innerText = m;
+            document.getElementById('rangeDisplay').innerText = `ช่วงที่เป็นไปได้: ${l} ↔ ${r}`;
+            
+            // เช็คสถานะปุ่ม Undo
+            document.getElementById('btnUndo').disabled = (history.length === 0);
+
+            // เช็คกรณีผู้ใช้บอกใบ้จนค่าเหลื่อมกัน (Logic error)
+            if (l > r && !isGameEnded) {
+                document.getElementById('statusMessage').innerText = "❌ ข้อมูลขัดแย้งกัน (คุณอาจกดผิด)";
+                document.getElementById('statusMessage').style.color = "var(--danger)";
+                enableActionButtons(false);
+            }
+        }
+
+        // บันทึก State ก่อนเปลี่ยนค่า
+        function saveState() {
+            history.push({
+                l: l,
+                r: r,
+                isGameEnded: isGameEnded,
+                messageText: document.getElementById('statusMessage').innerText,
+                messageColor: document.getElementById('statusMessage').style.color
+            });
+        }
+
+        // เมื่อกด "น้อยกว่า" (r = m - 1)
+        function actionLower() {
+            saveState();
+            r = getM() - 1;
+            updateUI();
+        }
+
+        // เมื่อกด "มากกว่า" (l = m + 1)
+        function actionHigher() {
+            saveState();
+            l = getM() + 1;
+            updateUI();
+        }
+
+        // เมื่อกด "ใช่เลย" (break)
+        function actionCorrect() {
+            saveState();
+            isGameEnded = true;
+            enableActionButtons(false);
+            
+            const msgObj = document.getElementById('statusMessage');
+            msgObj.innerText = `🎉 ทายถูกแล้ว! คำตอบคือ ${getM()}`;
+            msgObj.style.color = "var(--success)";
+            
+            // ให้กด Undo ได้เผื่อมือลั่นไปโดนปุ่มถูก
+            document.getElementById('btnUndo').disabled = false;
+        }
+
+        // ฟังก์ชันย้อนกลับ
+        function actionUndo() {
+            if (history.length > 0) {
+                const previousState = history.pop();
+                
+                // คืนค่า State
+                l = previousState.l;
+                r = previousState.r;
+                isGameEnded = previousState.isGameEnded;
+                
+                const msgObj = document.getElementById('statusMessage');
+                msgObj.innerText = previousState.messageText;
+                msgObj.style.color = previousState.messageColor;
+
+                // คืนค่าปุ่มกด
+                if (!isGameEnded) {
+                    enableActionButtons(true);
+                }
+
+                updateUI();
+            }
+        }
+
+        // เปิด/ปิด ปุ่มควบคุมตัวเลข
+        function enableActionButtons(enable) {
+            document.getElementById('btnLower').disabled = !enable;
+            document.getElementById('btnHigher').disabled = !enable;
+            document.getElementById('btnCorrect').disabled = !enable;
+        }
+
+        // รันฟังก์ชันเตรียมพร้อมเมื่อโหลดหน้าเว็บเสร็จ
+        initGame();
+    </script>
+</body>
+</html>
